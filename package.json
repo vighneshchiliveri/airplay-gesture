@@ -1,5 +1,35 @@
-{"name":"airplay-gesture","version":"1.0.0","main":"electron/main.js","author":"AirPlay","description":"Gesture video player",
-"scripts":{"prepare-web":"node scripts/prepare.js","desktop":"npm run prepare-web && electron .","build:win":"npm run prepare-web && electron-builder --win portable --publish never","android:init":"npm run prepare-web && cap add android && node scripts/android.js","android:sync":"npm run prepare-web && cap sync android"},
-"dependencies":{"@mediapipe/tasks-vision":"0.10.14","@fontsource-variable/bricolage-grotesque":"^5.0.0","material-symbols":"^0.29.0"},
-"devDependencies":{"electron":"^38.0.0","electron-builder":"^26.0.0","@capacitor/cli":"^7.0.0","@capacitor/core":"^7.0.0","@capacitor/android":"^7.0.0"},
-"build":{"appId":"com.airplay.gesture","productName":"AirPlay","files":["www/**","electron/**"]}}
+{
+ "name": "airplay-gesture",
+ "version": "1.0.0",
+ "main": "electron/main.js",
+ "author": "AirPlay",
+ "description": "Gesture video player",
+ "scripts": {
+  "prepare-web": "node scripts/prepare.js",
+  "desktop": "npm run prepare-web && electron .",
+  "build:win": "npm run prepare-web && electron-builder --win portable --publish never",
+  "android:init": "npm run prepare-web && cap add android && node scripts/android.js && capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff'",
+  "android:sync": "npm run prepare-web && cap sync android"
+ },
+ "dependencies": {
+  "@mediapipe/tasks-vision": "0.10.14",
+  "@fontsource-variable/bricolage-grotesque": "^5.0.0",
+  "material-symbols": "^0.29.0"
+ },
+ "devDependencies": {
+  "electron": "^38.0.0",
+  "electron-builder": "^26.0.0",
+  "@capacitor/cli": "^7.0.0",
+  "@capacitor/core": "^7.0.0",
+  "@capacitor/android": "^7.0.0",
+  "@capacitor/assets": "^3.0.0"
+ },
+ "build": {
+  "appId": "com.airplay.gesture",
+  "productName": "AirWave",
+  "files": [
+   "www/**",
+   "electron/**"
+  ]
+ }
+}

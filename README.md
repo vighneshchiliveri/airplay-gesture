@@ -1,4 +1,4 @@
-# AirPlay gesture player
+# AirWave gesture player
 Needs Node.js 22 and internet for the first setup.
 
 Desktop: `npm install`, then `npm run desktop`. Windows .exe: `npm run build:win` (output in dist).

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>AirPlay</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>AirWave</title><link rel="icon" href="logo.png">
 <style>
 @font-face{font-family:B;src:url(vendor/font.woff2);font-weight:200 800}
 @font-face{font-family:I;src:url(vendor/icons.woff2)}
@@ -34,7 +34,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#00d4f0}
 <section id="library" class="on"><h1>Library</h1>
 <label class="btn primary">Import video<input id="file" type="file" accept="video/*" hidden></label>
 <h2>Recent imports</h2><div id="list"><p>No videos yet. Import one to start.</p></div></section>
-<section id="player"><h1>AirPlay</h1>
+<section id="player"><h1><img src="logo.png" alt="" style="width:40px;height:40px;vertical-align:middle"> AirWave</h1>
 <div class="card"><div class="stage"><video id="video" playsinline></video><div id="flash" aria-live="polite"></div></div>
 <div class="ctl"><button id="back" aria-label="Back 10 seconds"><i>replay_10</i></button><button id="toggle" class="primary" aria-label="Play or pause"><i>play_arrow</i></button><button id="fwd" aria-label="Forward 10 seconds"><i>forward_10</i></button><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span id="left">0:00</span><button id="full" aria-label="Full screen"><i>fullscreen</i></button></div></div>
 <h2 id="name">No video selected</h2>
@@ -185,6 +185,7 @@ $('start').onclick = async () => {
 };
 // App screens, library and settings
 function go(id){
+  if (id !== 'player') video.pause();
   document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.go === id));
 }
@@ -208,7 +209,8 @@ function render(){
 }
 $('file').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
-  const key = f.name + f.size;
+  const key = f.name + f.size; e.target.value = '';
+  const old = items.find(i => i.key === key); if (old) return open(old);
   const item = { key, name: f.name, size: (f.size / 1048576).toFixed(0) + ' MB', url: URL.createObjectURL(f), done: saved(key) };
   items.unshift(item); render(); open(item);
 };
@@ -230,6 +232,11 @@ $('back').onclick = () => skip(-10);
 $('fwd').onclick = () => skip(10);
 $('full').onclick = () => document.querySelector('.stage').requestFullscreen?.();
 for (const [box, names] of [['sPlay', ['Victory', 'Open_Palm']], ['sSeek', ['Point_Right', 'Point_Left']], ['sVol', ['Thumb_Up', 'Thumb_Down']]])
-  for (const n of names) { const run = actions[n]; actions[n] = () => { if ($(box).checked) run(); }; }
+  for (const n of names) { const run = actions[n]; actions[n] = () => { if ($(box).checked && $('player').classList.contains('on')) run(); }; }
 $('start').addEventListener('click', () => go('player'));
+for (const id of ['sPlay', 'sSeek', 'sVol', 'zoom']) {
+  const el = $(id), prop = el.type === 'checkbox' ? 'checked' : 'value';
+  try { const v = JSON.parse(localStorage.getItem(id)); if (v !== null) el[prop] = v; } catch {}
+  el.addEventListener('change', () => { try { localStorage.setItem(id, JSON.stringify(el[prop])); } catch {} });
+}
 </script></body></html>
