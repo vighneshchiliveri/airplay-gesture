@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>AirPlay</title>
+<style>
+@font-face{font-family:B;src:url(vendor/font.woff2);font-weight:200 800}
+@font-face{font-family:I;src:url(vendor/icons.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:#050606;color:#f6f8f9;font:15px B,sans-serif;padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+main{max-width:1228px;margin:auto;padding:24px clamp(16px,3vw,32px)}
+section{display:none}section.on{display:block}
+h1{font-size:34px;margin:0 0 20px}h2{font-size:20px}
+i{font:24px I;font-style:normal;-webkit-font-feature-settings:"liga"}
+.card{background:#181a1b;border:1px solid #262b2c;border-radius:18px;overflow:hidden}
+.row{display:flex;gap:16px;align-items:center;width:100%;padding:16px;text-align:left;margin-bottom:10px}
+.row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+small{display:block;color:#aaafb0;font-size:13px}
+button,.btn,select{font:600 14px B,sans-serif;color:#f6f8f9;background:#1e2122;border:1px solid #262b2c;border-radius:99px;padding:11px 20px;cursor:pointer}
+.primary{background:#00d4f0;color:#001a1f;border-color:#00d4f0}
+.row.card{border-radius:18px;background:#181a1b}
+img{width:64px;height:64px;object-fit:cover;border-radius:12px;background:#1e2122}
+.bar{height:4px;background:#262b2c;margin-top:8px}.bar b{display:block;height:100%;background:#00d4f0}
+.stage{position:relative;background:#000;aspect-ratio:16/9}
+#video{width:100%;height:100%}
+#flash{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;pointer-events:none;text-shadow:0 2px 12px #000}
+.ctl{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px}
+.ctl button{padding:10px;display:grid}
+#seek{flex:1;accent-color:#00d4f0;min-width:120px}
+#cam{position:fixed;width:1px;height:1px;opacity:0}
+#view{width:200px;transform:scaleX(-1);border-radius:12px;display:none}
+#status{color:#00d4f0}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;justify-content:center;gap:8px;background:#181a1b;border-top:1px solid #262b2c;padding:10px 8px calc(10px + env(safe-area-inset-bottom))}
+nav button.on{background:#003038;color:#00d4f0}
+input[type=checkbox]{width:22px;height:22px;accent-color:#00d4f0}
+</style></head><body><main>
+<section id="library" class="on"><h1>Library</h1>
+<label class="btn primary">Import video<input id="file" type="file" accept="video/*" hidden></label>
+<h2>Recent imports</h2><div id="list"><p>No videos yet. Import one to start.</p></div></section>
+<section id="player"><h1>AirPlay</h1>
+<div class="card"><div class="stage"><video id="video" playsinline></video><div id="flash" aria-live="polite"></div></div>
+<div class="ctl"><button id="back" aria-label="Back 10 seconds"><i>replay_10</i></button><button id="toggle" class="primary" aria-label="Play or pause"><i>play_arrow</i></button><button id="fwd" aria-label="Forward 10 seconds"><i>forward_10</i></button><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span id="left">0:00</span><button id="full" aria-label="Full screen"><i>fullscreen</i></button></div></div>
+<h2 id="name">No video selected</h2>
+<p id="status">Start the camera in Gestures.</p><canvas id="view" width="640" height="360"></canvas><video id="cam" autoplay muted playsinline></video></section>
+<section id="setup"><h1>Camera calibration and gesture mapping</h1>
+<div class="card row"><i>pan_tool</i><span>🤟 hold 1 second: take control<small>✌️ play, ✋ pause, 👉 👈 skip 10 seconds, 👍 👎 volume</small></span></div>
+<div class="card row"><i>light_mode</i><span>Light your hand well<small>Keep background movement low. Frames are processed on your device.</small></span></div>
+<button id="start" class="primary">Start camera</button></section>
+<section id="settings"><h1>Settings</h1>
+<label class="card row"><i>pause</i><span>Play and pause gestures<small>✌️ and ✋</small></span><input type="checkbox" id="sPlay" checked></label>
+<label class="card row"><i>fast_forward</i><span>Point to seek<small>👉 and 👈 skip 10 seconds</small></span><input type="checkbox" id="sSeek" checked></label>
+<label class="card row"><i>volume_up</i><span>Volume gestures<small>👍 and 👎</small></span><input type="checkbox" id="sVol" checked></label>
+<div class="card row"><i>zoom_in</i><span>Camera zoom</span><select id="zoom"><option value="auto">Auto</option><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option></select></div></section>
+</main>
+<nav><button data-go="library" class="on">Library</button><button data-go="player">Player</button><button data-go="setup">Gestures</button><button data-go="settings">Settings</button></nav>
+<script type="module">
+const $ = id => document.getElementById(id);
+const view = $('view'), video = $('video'), cam = $('cam'), status = $('status');
+const BASE = new URL('./vendor', location.href).href;
+const MODEL = BASE + '/gesture_recognizer.task';
+let timer;
+function flash(text){
+  $('flash').textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => $('flash').textContent = '', 900);
+}
+
+const actions = {
+  Victory: () => { video.play().catch(() => flash('Tap play once')); flash('▶ Play'); },
+  Open_Palm: () => { video.pause(); flash('⏸ Pause'); },
+  Thumb_Up: () => volume(0.1),
+  Thumb_Down: () => volume(-0.1),
+  Point_Right: () => skip(10),
+  Point_Left: () => skip(-10)
+};
+function volume(step){
+  video.volume = Math.min(1, Math.max(0, video.volume + step));
+  flash('🔊 ' + Math.round(video.volume * 100) + '%');
+}
+function skip(sec){
+  video.currentTime = Math.max(0, video.currentTime + sec);
+  flash(sec > 0 ? '⏩ +10s' : '⏪ −10s');
+}
+
+let trail = [], held = '', since = 0, lockUntil = 0;
+function handle(name, x, now, z){
+  if (x === null) { trail = []; held = ''; return; }
+  trail.push({x, t: now});
+  trail = trail.filter(p => now - p.t < 400);
+  if (now < lockUntil) return;
+  const moved = x - trail[0].x;
+  if (name !== held || Math.abs(moved) > 0.06 / z) { held = name; since = now; return; }
+  if (actions[name] && now - since > 500) {
+    actions[name]();
+    lockUntil = now + 900; since = now;
+  }
+}
+
+// Auto zoom: follow the hand, or try different levels when there is none
+let cx = 0.5, cy = 0.5, az = 1, seen = 0;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function follow(points, z, px, py, now){
+  if (!points) {
+    if (now - seen > 800) { az = 1 + Math.floor(now / 800) % 3; cx = cy = 0.5; }
+    return;
+  }
+  seen = now;
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  az += (clamp(z * 0.35 / size, 1, 4) - az) * 0.2;
+  cx += (px + (mx - 0.5) / z - cx) * 0.3;
+  cy += (py + (my - 0.5) / z - cy) * 0.3;
+}
+
+// Index finger pointing sideways with the other fingers folded
+function pointing(p){
+  const aspect = view.width / view.height;
+  const far = i => Math.hypot((p[i].x - p[0].x) * aspect, p[i].y - p[0].y);
+  if (far(8) < far(6) * 1.15 || [12, 16, 20].some(i => far(i) > far(i - 2) * 1.1)) return null;
+  const dx = (p[8].x - p[5].x) * aspect, dy = p[8].y - p[5].y;
+  if (Math.abs(dx) < Math.abs(dy) * 1.5) return null;
+  // Camera image is not mirrored, so your right is a falling x
+  return dx < 0 ? 'Point_Right' : 'Point_Left';
+}
+
+// Only one controller: the hand that signs 🤟 for one second
+let owner = null, ownerSeen = 0, claim = 0;
+function pick(hands, now){
+  if (owner && now - ownerSeen > 5000) { owner = null; flash('Controller released'); }
+  if (owner) {
+    const dist = h => Math.hypot(h.x - owner.x, h.y - owner.y);
+    const near = hands.filter(h => dist(h) < 0.2).sort((a, b) => dist(a) - dist(b))[0];
+    if (near) { owner = near; ownerSeen = now; }
+    return near;
+  }
+  const c = hands.find(h => h.name === 'ILoveYou');
+  if (!c) { claim = 0; return; }
+  claim ||= now;
+  if (now - claim > 1000) { owner = c; ownerSeen = now; claim = 0; flash('You are the controller'); }
+  return c;
+}
+
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  status.textContent = 'Loading hand detection…';
+  try {
+    const { FilesetResolver, GestureRecognizer } = await import(BASE + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(BASE + '/wasm');
+    const recognizer = await GestureRecognizer.createFromOptions(files, {
+      baseOptions: { modelAssetPath: MODEL }, runningMode: 'VIDEO', numHands: 4,
+      minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3, minTrackingConfidence: 0.3
+    });
+    cam.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    await cam.play();
+    $('view').style.display = 'block';
+    const ctx = view.getContext('2d');
+    let last = 0;
+    const loop = now => {
+      if (now - last > 80) {
+        last = now;
+        // Cut out the middle of the frame and enlarge it
+        const auto = $('zoom').value === 'auto';
+        const z = auto ? az : Number($('zoom').value), w = cam.videoWidth / z, h = cam.videoHeight / z;
+        const px = auto ? clamp(cx, 0.5 / z, 1 - 0.5 / z) : 0.5;
+        const py = auto ? clamp(cy, 0.5 / z, 1 - 0.5 / z) : 0.5;
+        view.height = Math.round(view.width * cam.videoHeight / cam.videoWidth);
+        ctx.drawImage(cam, px * cam.videoWidth - w / 2, py * cam.videoHeight - h / 2, w, h, 0, 0, view.width, view.height);
+        const r = recognizer.recognizeForVideo(view, now);
+        const hands = r.landmarks.map((p, i) => ({
+          p, name: pointing(p) ?? r.gestures[i][0].categoryName,
+          x: px + (p[0].x - 0.5) / z, y: py + (p[0].y - 0.5) / z
+        }));
+        const hand = pick(hands, now);
+        if (auto) follow((hand ?? (owner ? null : hands[0]))?.p, z, px, py, now);
+        status.textContent = !owner ? 'Hold 🤟 for one second to take control.'
+          : hand ? 'Seeing: ' + hand.name.replace('_', ' ') : 'Controller’s hand not in view.';
+        if (owner && hand) handle(hand.name, hand.x, now, z);
+        else handle('None', null, now, z);
+      }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  } catch (err) {
+    status.textContent = 'Could not start: ' + err.message + '. Allow camera access, check internet, and try again.';
+    $('start').disabled = false;
+  }
+};
+// App screens, library and settings
+function go(id){
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.go === id));
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.go));
+const items = []; let current;
+const saved = key => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } };
+const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function open(item){
+  current = item; video.src = item.url; $('name').textContent = item.name; go('player');
+  video.onloadedmetadata = () => { video.currentTime = item.done < 0.98 ? item.done * video.duration : 0; };
+}
+function render(){
+  $('list').replaceChildren(...items.map(item => {
+    const b = document.createElement('button'), img = new Image(), text = document.createElement('span');
+    b.className = 'card row'; img.alt = ''; if (item.thumb) img.src = item.thumb;
+    text.textContent = item.name;
+    text.insertAdjacentHTML('beforeend', `<small>${item.size}</small><div class="bar"><b style="width:${item.done * 100}%"></b></div>`);
+    b.append(img, text); b.onclick = () => open(item);
+    return b;
+  }));
+}
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const key = f.name + f.size;
+  const item = { key, name: f.name, size: (f.size / 1048576).toFixed(0) + ' MB', url: URL.createObjectURL(f), done: saved(key) };
+  items.unshift(item); render(); open(item);
+};
+video.addEventListener('loadeddata', () => setTimeout(() => {
+  if (!current || current.thumb) return;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  c.getContext('2d').drawImage(video, 0, 0, 128, 128); current.thumb = c.toDataURL(); render();
+}, 500));
+video.ontimeupdate = () => {
+  if (!video.duration) return;
+  const done = video.currentTime / video.duration;
+  $('seek').value = done * 1000; $('now').textContent = time(video.currentTime); $('left').textContent = '-' + time(video.duration - video.currentTime);
+  current.done = done; try { localStorage.setItem(current.key, done); } catch {}
+};
+video.onplay = video.onpause = () => { $('toggle').firstChild.textContent = video.paused ? 'play_arrow' : 'pause'; render(); };
+$('seek').oninput = e => { if (video.duration) video.currentTime = e.target.value / 1000 * video.duration; };
+$('toggle').onclick = () => video.paused ? video.play() : video.pause();
+$('back').onclick = () => skip(-10);
+$('fwd').onclick = () => skip(10);
+$('full').onclick = () => document.querySelector('.stage').requestFullscreen?.();
+for (const [box, names] of [['sPlay', ['Victory', 'Open_Palm']], ['sSeek', ['Point_Right', 'Point_Left']], ['sVol', ['Thumb_Up', 'Thumb_Down']]])
+  for (const n of names) { const run = actions[n]; actions[n] = () => { if ($(box).checked) run(); }; }
+$('start').addEventListener('click', () => go('player'));
+</script></body></html>
