@@ -30,20 +30,37 @@ img{width:64px;height:64px;object-fit:cover;border-radius:12px;background:#1e212
 nav{position:fixed;bottom:0;inset-inline:0;display:flex;justify-content:center;gap:8px;background:#181a1b;border-top:1px solid #262b2c;padding:10px 8px calc(10px + env(safe-area-inset-bottom))}
 nav button.on{background:#003038;color:#00d4f0}
 input[type=checkbox]{width:22px;height:22px;accent-color:#00d4f0}
+.stage.fs{position:fixed;inset:0;z-index:20;aspect-ratio:auto}
+.stage .ctl{position:absolute;inset:auto 0 0;display:block;padding:32px 16px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000d);transition:opacity .25s,visibility .25s}
+.stage.idle .ctl{opacity:0;visibility:hidden}.stage.idle{cursor:none}
+.stage #seek{width:100%;margin:0 0 6px}
+.bar2{display:flex;align-items:center;gap:6px}
+.stage .ctl button{width:44px;height:44px;padding:0;place-items:center;background:transparent;border:0;border-radius:50%}
+.stage .ctl button:hover{background:#ffffff26}.stage .ctl button:focus-visible{outline:2px solid #00d4f0}
+.stage .ctl #toggle{background:#fff;color:#050606}
+.time{margin-right:auto;margin-left:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.stage{max-height:calc(100vh - 220px);min-height:200px;width:100%}
+.stage #video{position:absolute;inset:0}
+.stage.fs{max-height:none}
+.card.row[hidden]{display:none}
 </style></head><body><main>
 <section id="library" class="on"><h1>Library</h1>
+<div id="update" class="card row" hidden><i>system_update</i><span id="updateText"></span><button id="download" class="primary">Download</button></div>
 <label class="btn primary">Import video<input id="file" type="file" accept="video/*" hidden></label>
 <h2>Recent imports</h2><div id="list"><p>No videos yet. Import one to start.</p></div></section>
 <section id="player"><h1><img src="logo.png" alt="" style="width:40px;height:40px;vertical-align:middle"> AirWave</h1>
-<div class="card"><div class="stage"><video id="video" playsinline></video><div id="flash" aria-live="polite"></div></div>
-<div class="ctl"><button id="back" aria-label="Back 10 seconds"><i>replay_10</i></button><button id="toggle" class="primary" aria-label="Play or pause"><i>play_arrow</i></button><button id="fwd" aria-label="Forward 10 seconds"><i>forward_10</i></button><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span id="left">0:00</span><button id="full" aria-label="Full screen"><i>fullscreen</i></button></div></div>
+<div class="card"><div class="stage" id="stage"><video id="video" playsinline></video><div id="flash" aria-live="polite"></div>
+<div class="ctl"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+<div class="bar2"><button id="back" aria-label="Back 10 seconds"><i>replay_10</i></button><button id="toggle" aria-label="Play or pause"><i>play_arrow</i></button><button id="fwd" aria-label="Forward 10 seconds"><i>forward_10</i></button>
+<span class="time"><span id="now">0:00</span> / <span id="left">0:00</span></span><button id="full" aria-label="Full screen"><i>fullscreen</i></button></div></div></div></div>
 <h2 id="name">No video selected</h2>
 <p id="status">Start the camera in Gestures.</p><canvas id="view" width="640" height="360"></canvas><video id="cam" autoplay muted playsinline></video></section>
 <section id="setup"><h1>Camera calibration and gesture mapping</h1>
-<div class="card row"><i>pan_tool</i><span>🤟 hold 1 second: take control<small>✌️ play, ✋ pause, 👉 👈 skip 10 seconds, 👍 👎 volume</small></span></div>
+<div class="card row"><i>pan_tool</i><span>🤟 hold 1 second: take control<small>✌️ play, ✋ pause, 👉 👈 skip 10 seconds, 👍 👎 volume, ✊ full screen</small></span></div>
 <div class="card row"><i>light_mode</i><span>Light your hand well<small>Keep background movement low. Frames are processed on your device.</small></span></div>
 <button id="start" class="primary">Start camera</button></section>
 <section id="settings"><h1>Settings</h1>
+<div class="card row"><i>system_update</i><span>App update<small id="versionText">Local build: update check is off</small></span><button id="check">Check</button></div>
 <label class="card row"><i>pause</i><span>Play and pause gestures<small>✌️ and ✋</small></span><input type="checkbox" id="sPlay" checked></label>
 <label class="card row"><i>fast_forward</i><span>Point to seek<small>👉 and 👈 skip 10 seconds</small></span><input type="checkbox" id="sSeek" checked></label>
 <label class="card row"><i>volume_up</i><span>Volume gestures<small>👍 and 👎</small></span><input type="checkbox" id="sVol" checked></label>
@@ -57,6 +74,7 @@ const BASE = new URL('./vendor', location.href).href;
 const MODEL = BASE + '/gesture_recognizer.task';
 let timer;
 function flash(text){
+  if (typeof showControls === 'function' && $('player').classList.contains('on')) showControls();
   $('flash').textContent = text;
   clearTimeout(timer);
   timer = setTimeout(() => $('flash').textContent = '', 900);
@@ -79,8 +97,10 @@ function skip(sec){
   flash(sec > 0 ? '⏩ +10s' : '⏪ −10s');
 }
 
+let fistUsed = false;
 let trail = [], held = '', since = 0, lockUntil = 0;
 function handle(name, x, now, z){
+  if (name !== 'Closed_Fist') fistUsed = false;
   if (x === null) { trail = []; held = ''; return; }
   trail.push({x, t: now});
   trail = trail.filter(p => now - p.t < 400);
@@ -222,7 +242,7 @@ video.addEventListener('loadeddata', () => setTimeout(() => {
 video.ontimeupdate = () => {
   if (!video.duration) return;
   const done = video.currentTime / video.duration;
-  $('seek').value = done * 1000; $('now').textContent = time(video.currentTime); $('left').textContent = '-' + time(video.duration - video.currentTime);
+  $('seek').value = done * 1000; $('now').textContent = time(video.currentTime); $('left').textContent = time(video.duration);
   current.done = done; try { localStorage.setItem(current.key, done); } catch {}
 };
 video.onplay = video.onpause = () => { $('toggle').firstChild.textContent = video.paused ? 'play_arrow' : 'pause'; render(); };
@@ -230,7 +250,45 @@ $('seek').oninput = e => { if (video.duration) video.currentTime = e.target.valu
 $('toggle').onclick = () => video.paused ? video.play() : video.pause();
 $('back').onclick = () => skip(-10);
 $('fwd').onclick = () => skip(10);
-$('full').onclick = () => document.querySelector('.stage').requestFullscreen?.();
+// Full screen is done with CSS so that a hand gesture can also open and close it
+const stage = $('stage'); let hideTimer;
+function showControls(){
+  stage.classList.remove('idle'); clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => { if (!video.paused) stage.classList.add('idle'); }, 3000);
+}
+function fullscreen(on){
+  if (on === stage.classList.contains('fs')) return;
+  stage.classList.toggle('fs', on);
+  $('full').firstChild.textContent = on ? 'fullscreen_exit' : 'fullscreen';
+  window.desktop?.fullscreen(on);
+  window.Capacitor?.Plugins?.StatusBar?.[on ? 'hide' : 'show']();
+  if (on) history.pushState({ fs: 1 }, ''); else if (history.state?.fs) history.back();
+  showControls();
+}
+$('full').onclick = () => fullscreen(!stage.classList.contains('fs'));
+addEventListener('popstate', () => { if (!history.state?.fs) fullscreen(false); });
+// Keyboard: any key shows the controls; Space, arrows, F and Esc also act
+addEventListener('keydown', e => {
+  if (!$('player').classList.contains('on')) return;
+  showControls();
+  if (e.key === 'Escape') return fullscreen(false);
+  if (e.target.closest?.('input, select, button')) return;
+  if (e.key === ' ') { e.preventDefault(); $('toggle').click(); }
+  if (e.key === 'ArrowRight') skip(10);
+  if (e.key === 'ArrowLeft') skip(-10);
+  if (e.key === 'f') $('full').click();
+});
+stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') showControls(); });
+stage.addEventListener('click', e => {
+  if (!e.target.closest('.ctl') && !stage.classList.contains('idle')) { clearTimeout(hideTimer); stage.classList.add('idle'); }
+  else showControls();
+});
+for (const ev of ['play', 'pause', 'seeked', 'volumechange']) video.addEventListener(ev, showControls);
+actions.Closed_Fist = () => {
+  if (fistUsed || !$('player').classList.contains('on')) return;
+  fistUsed = true;
+  const on = !stage.classList.contains('fs'); fullscreen(on); flash(on ? 'Full screen' : 'Exit full screen');
+};
 for (const [box, names] of [['sPlay', ['Victory', 'Open_Palm']], ['sSeek', ['Point_Right', 'Point_Left']], ['sVol', ['Thumb_Up', 'Thumb_Down']]])
   for (const n of names) { const run = actions[n]; actions[n] = () => { if ($(box).checked && $('player').classList.contains('on')) run(); }; }
 $('start').addEventListener('click', () => go('player'));
@@ -239,4 +297,26 @@ for (const id of ['sPlay', 'sSeek', 'sVol', 'zoom']) {
   try { const v = JSON.parse(localStorage.getItem(id)); if (v !== null) el[prop] = v; } catch {}
   el.addEventListener('change', () => { try { localStorage.setItem(id, JSON.stringify(el[prop])); } catch {} });
 }
+
+// Update check against the latest GitHub release
+const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+async function checkUpdate(){
+  let info;
+  try { info = await (await fetch('version.json')).json(); } catch { return; }
+  $('versionText').textContent = 'Version ' + info.version + ' · checking…';
+  try {
+    const res = await fetch(`https://api.github.com/repos/${info.repo}/releases/latest`);
+    if (!res.ok) throw new Error(res.status);
+    const rel = await res.json(), latest = rel.tag_name.replace(/^v/, '');
+    if (!newer(latest, info.version)) { $('versionText').textContent = 'Version ' + info.version + ' is up to date'; return; }
+    const ext = window.Capacitor ? '.apk' : '.exe';
+    const url = rel.assets.find(a => a.name.endsWith(ext))?.browser_download_url ?? rel.html_url;
+    $('versionText').textContent = 'Version ' + latest + ' is available';
+    $('updateText').textContent = 'New version ' + latest + ' is available';
+    $('update').hidden = false;
+    $('download').onclick = () => window.open(url, '_blank');
+  } catch { $('versionText').textContent = 'Version ' + info.version + ' · could not check. Try again later.'; }
+}
+$('check').onclick = checkUpdate;
+checkUpdate();
 </script></body></html>
