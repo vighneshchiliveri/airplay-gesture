@@ -43,13 +43,14 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#00d4f0}
 .stage #video{position:absolute;inset:0}
 .stage.fs{max-height:none}
 .card.row[hidden]{display:none}
-</style></head><body><main>
+#hud{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:clamp(160px,22vw,320px);border-radius:12px;pointer-events:none;display:none}
+.stage.fs #hud.live{display:block}</style></head><body><main>
 <section id="library" class="on"><h1>Library</h1>
 <div id="update" class="card row" hidden><i>system_update</i><span id="updateText"></span><button id="download" class="primary">Download</button></div>
 <label class="btn primary">Import video<input id="file" type="file" accept="video/*" hidden></label>
 <h2>Recent imports</h2><div id="list"><p>No videos yet. Import one to start.</p></div></section>
 <section id="player"><h1><img src="logo.png" alt="" style="width:40px;height:40px;vertical-align:middle"> AirWave</h1>
-<div class="card"><div class="stage" id="stage"><video id="video" playsinline></video><div id="flash" aria-live="polite"></div>
+<div class="card"><div class="stage" id="stage"><video id="video" playsinline></video><div id="flash" aria-live="polite"></div><canvas id="hud" width="320" height="180" aria-hidden="true"></canvas>
 <div class="ctl"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
 <div class="bar2"><button id="back" aria-label="Back 10 seconds"><i>replay_10</i></button><button id="toggle" aria-label="Play or pause"><i>play_arrow</i></button><button id="fwd" aria-label="Forward 10 seconds"><i>forward_10</i></button>
 <span class="time"><span id="now">0:00</span> / <span id="left">0:00</span></span><button id="full" aria-label="Full screen"><i>fullscreen</i></button></div></div></div></div>
@@ -158,6 +159,43 @@ function pick(hands, now){
   return c;
 }
 
+// Corner box: faint when all is well, clear when the program is unsure
+let changes = [], lastSeen = '', troubleUntil = 0;
+const BONES = [[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+function drawBox(hands, hand, now){
+  const hud = $('hud'), c = hud.getContext('2d');
+  hud.height = Math.round(hud.width * view.height / view.width);
+  const W = hud.width, H = hud.height;
+  const seen = hand ? hand.name : 'No hand';
+  if (seen !== lastSeen) { changes.push(now); lastSeen = seen; }
+  changes = changes.filter(t => now - t < 2000);
+  const problem = !owner ? 'Show 🤟 to take control' : !hand ? 'Your hand is not visible'
+    : changes.length >= 4 ? 'Gesture keeps changing' : '';
+  if (problem) troubleUntil = now + 1500;
+  const trouble = now < troubleUntil;
+  c.clearRect(0, 0, W, H);
+  c.save(); c.translate(W, 0); c.scale(-1, 1); // mirror, like looking in a mirror
+  c.globalAlpha = trouble ? 1 : 0.1; // only the background fades
+  c.drawImage(view, 0, 0, W, H);
+  c.globalAlpha = 1;
+  c.lineWidth = 3;
+  for (const h of hands) {
+    c.strokeStyle = owner && h === hand ? '#00d4f0' : '#ffb020';
+    for (const line of BONES) {
+      c.beginPath();
+      for (const i of line) c.lineTo(h.p[i].x * W, h.p[i].y * H);
+      c.stroke();
+    }
+  }
+  c.restore();
+  c.fillStyle = trouble ? '#000b' : '#0000001a'; c.fillRect(0, H - 24, W, 24);
+  c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 4; c.font = '13px sans-serif';
+  c.fillText(problem || 'Seeing: ' + seen.replace('_', ' '), 8, H - 7);
+  c.shadowBlur = 0;
+  hud.classList.add('live');
+  hud.classList.toggle('trouble', trouble);
+}
+
 $('start').onclick = async () => {
   $('start').disabled = true;
   status.textContent = 'Loading hand detection…';
@@ -192,6 +230,7 @@ $('start').onclick = async () => {
         if (auto) follow((hand ?? (owner ? null : hands[0]))?.p, z, px, py, now);
         status.textContent = !owner ? 'Hold 🤟 for one second to take control.'
           : hand ? 'Seeing: ' + hand.name.replace('_', ' ') : 'Controller’s hand not in view.';
+        drawBox(hands, hand, now);
         if (owner && hand) handle(hand.name, hand.x, now, z);
         else handle('None', null, now, z);
       }
