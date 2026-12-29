@@ -178,13 +178,27 @@ function drawBox(hands, hand, now){
   c.globalAlpha = trouble ? 1 : 0.1; // only the background fades
   c.drawImage(view, 0, 0, W, H);
   c.globalAlpha = 1;
-  c.lineWidth = 3;
+  c.lineCap = 'round';
   for (const h of hands) {
-    c.strokeStyle = owner && h === hand ? '#00d4f0' : '#ffb020';
-    for (const line of BONES) {
+    const color = owner && h === hand ? '#00d4f0' : '#ffb020';
+    const at = i => [h.p[i].x * W, h.p[i].y * H];
+    // Bones: each one is wider near its two ends, like a real bone
+    c.fillStyle = c.strokeStyle = color;
+    for (const line of BONES) for (let k = 1; k < line.length; k++) {
+      const [x1, y1] = at(line[k - 1]), [x2, y2] = at(line[k]);
+      const len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+      const end = Math.min(5.5, len * 0.28), mid = end * 0.35, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       c.beginPath();
-      for (const i of line) c.lineTo(h.p[i].x * W, h.p[i].y * H);
-      c.stroke();
+      c.moveTo(x1 + nx * end, y1 + ny * end);
+      c.quadraticCurveTo(mx + nx * mid, my + ny * mid, x2 + nx * end, y2 + ny * end);
+      c.lineTo(x2 - nx * end, y2 - ny * end);
+      c.quadraticCurveTo(mx - nx * mid, my - ny * mid, x1 - nx * end, y1 - ny * end);
+      c.closePath(); c.fill();
+    }
+    // Joints: a white dot with a coloured ring
+    c.lineWidth = 2; c.fillStyle = '#fff';
+    for (let i = 0; i < 21; i++) {
+      c.beginPath(); c.arc(...at(i), i % 4 === 0 && i ? 2.5 : 3, 0, 2 * Math.PI); c.fill(); c.stroke();
     }
   }
   c.restore();
